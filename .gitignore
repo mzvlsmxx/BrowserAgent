@@ -11,3 +11,7 @@ TODO*
 # Py compile
 __pycache__/
 
+# Docker
+Dockerfile
+docker-compose.yml
+*.dockerignore

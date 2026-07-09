@@ -1,4 +1,5 @@
 import asyncio
+import sys
 
 from langchain_core.runnables import RunnableConfig
 from dotenv import find_dotenv, load_dotenv
@@ -9,7 +10,25 @@ from core import agent
 from core.tools import close_browser_manual
 
 
+async def ensure_playwright_ready():
+    """Ensure Playwright browsers are installed before starting."""
+    try:
+        from playwright.async_api import async_playwright
+        pw = await async_playwright().start()
+        try:
+            browser = await pw.chromium.launch(headless=True)
+            await browser.close()
+        finally:
+            await pw.stop()
+        print("[Playwright ready]")
+    except Exception as exc:
+        print(f"[ERROR] Playwright not ready: {exc}")
+        sys.exit(1)
+
+
 async def main():
+    await ensure_playwright_ready()
+
     while True:
         user_prompt = input('\n[Request (blank to quit)]\n>> ').strip()
         if not user_prompt:
@@ -23,7 +42,7 @@ async def main():
             )
             print('\n\n[Agent response]\n')
             print(response['messages'][-1].content)
-        
+
         except Exception as exc:
             print(f'Error occurred: {exc}')
             import traceback
