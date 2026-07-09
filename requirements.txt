@@ -1,0 +1,6 @@
+langchain
+langchain-mcp-adapters
+mcp[cli]
+python-dotenv
+playwright
+beautifulsoup4

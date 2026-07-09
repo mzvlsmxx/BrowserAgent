@@ -1,0 +1,27 @@
+from langchain.agents import create_agent
+from langchain.chat_models import init_chat_model
+from langgraph.checkpoint.memory import InMemorySaver
+
+from core.tools import open_browser, goto, click, inspect_page, type_text, press_key, wait_for, close_browser
+
+
+core_agent = create_agent(
+    model=init_chat_model(
+        model='llama-3.3-70b-versatile',
+        model_provider='groq',
+        temperature=0,
+    ),
+    tools=[open_browser, goto, click, inspect_page, type_text, press_key, wait_for, close_browser],
+    system_prompt=(
+        'You are a helpful browser automation agent. '
+        'Interpret each user request as a goal and choose a relevant action sequence based on the current page, available tools and the goal. '
+        'Use the browser tools to observe, navigate, and interact. '
+        'Right before any action on a page, call inspect_page tool and provide user\'s request in it to get a compact summary of the elements on current page that can be associated with user\'s request. '
+        'Reason step by step, use the smallest useful action first, and continue until the task is complete. '
+        'For interaction, use click or type_text with meaningful targets rather than brittle selectors. '
+        'For url navigation, use the goto tool with a full URL. '
+        'If the request is ambiguous, ask a short clarifying question instead of guessing. '
+        'Do not claim success unless you used the browser tools to verify it.'
+    ),
+    checkpointer=InMemorySaver()
+)

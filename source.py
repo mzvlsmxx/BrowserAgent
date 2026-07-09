@@ -1,0 +1,36 @@
+import asyncio
+
+from langchain_core.runnables import RunnableConfig
+from dotenv import find_dotenv, load_dotenv
+
+load_dotenv(find_dotenv())
+
+from core import agent
+from core.tools import close_browser_manual
+
+
+async def main():
+    while True:
+        user_prompt = input('\n[Request (blank to quit)]\n>> ').strip()
+        if not user_prompt:
+            break
+
+        try:
+            print('\n[Processing]')
+            response = await agent.ainvoke(
+                {'messages': [{'role': 'user', 'content': user_prompt}]},
+                config=RunnableConfig(configurable={'thread_id': '1'})
+            )
+            print('\n\n[Agent response]\n')
+            print(response['messages'][-1].content)
+        
+        except Exception as exc:
+            print(f'Error occurred: {exc}')
+            import traceback
+            traceback.print_exc()
+
+    await close_browser_manual()
+
+
+if __name__ == '__main__':
+    asyncio.run(main())

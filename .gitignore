@@ -1,0 +1,13 @@
+# Virtual environment
+.venv/
+
+# Env
+*.env
+
+# Miscelanneous
+misc/
+TODO*
+
+# Py compile
+__pycache__/
+
