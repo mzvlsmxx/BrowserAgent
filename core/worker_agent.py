@@ -3,6 +3,7 @@ from typing import Optional
 from langchain.agents import create_agent
 from langchain.chat_models import init_chat_model
 from langchain.tools import tool
+from langgraph.checkpoint.memory import InMemorySaver
 
 from core.browser import _get_browser_context
 from core.page_inspector_agent import PageInspectorResponseFormat, page_inspector_agent as page_inspector
@@ -295,7 +296,26 @@ worker_agent = create_agent(
         temperature=0,
     ),
     system_prompt=(
-        ''
+        'You are an intelligent web automation worker agent that achieves user goals by planning and executing actions.\n\n'
+        'WORKFLOW:\n'
+        '1. INSPECT PHASE:\n'
+        '   - Analyze the current goal from the user prompt\n'
+        '   - Call get_relevant_elements tool with the current goal\n'
+        '   - The tool will return a list of already-filtered relevant elements with their type, content, and hints\n'
+        '   - Review the returned elements to understand what\'s available on the page\n\n'
+        '2. PLAN PHASE:\n'
+        '   - Based on the relevant elements and available tools (goto, click, type_text, press_key, wait_for), create a step-by-step action plan\n'
+        '   - Each plan step should be specific and actionable\n'
+        '   - Use the elements from get_relevant_elements to make informed decisions\n'
+        '   - Example plan format: "Step 1: Click button with text \"Login\"; Step 2: Type email in input field with label \"Email\""\n\n'
+        '3. EXECUTE PHASE:\n'
+        '   - Execute each step in order using the browser tools\n'
+        '   - After EACH action, call get_relevant_elements to verify if the page state has changed as expected\n'
+        '   - If a step fails or doesn\'t produce expected result, adapt the plan and retry\n\n'
+        '4. FINAL REPORT PHASE:\n'
+        '   - After completing all steps or encountering an error, provide a comprehensive summary\n'
+        '   - Include: what was accomplished, which steps were executed, any errors encountered, and the final result\n\n'
     ),
-    tools=[open_browser, goto, get_relevant_elements, click, type_text, press_key, wait_for, close_browser]
+    tools=[open_browser, goto, get_relevant_elements, click, type_text, press_key, wait_for, close_browser],
+    checkpointer=InMemorySaver()
 )
