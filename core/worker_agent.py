@@ -62,7 +62,7 @@ async def get_relevant_elements(current_goal: str) -> str:
     inspector_response = await page_inspector.ainvoke(
         {'messages': [{'role': 'user', 'content': current_goal}]}
     )
-    relevant_elements = inspector_response['structured_response']
+    relevant_elements = inspector_response['structured_response'].relevant_elements
     
     actions.debug(f"TOOL USAGE: get_relevant_elements (\n{relevant_elements = }\n)")
     return relevant_elements
