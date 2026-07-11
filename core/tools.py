@@ -10,13 +10,20 @@ from core.sub_agents import page_summary_agent
 
 
 class BrowserContext:
+    """Singleton class to manage Playwright browser instance across all tools."""
+
     __instance = None
-    
+
     def __new__(cls):
+        """Create a singleton instance of BrowserContext.
+
+        Returns:
+            BrowserContext: The singleton instance.
+        """
         if cls.__instance is None:
             cls.__instance = super().__new__(cls)
         return cls.__instance
-    
+
     def __init__(self):
         self.playwright = None
         self.browser = None
@@ -24,6 +31,15 @@ class BrowserContext:
         self.page = None
 
     async def ensure_page(self):
+        """Ensure a browser page is available, creating it if necessary.
+
+        This method lazily initializes Playwright, launches the browser, creates
+        a context with specified viewport, and returns an active page. If a page
+        already exists, it is returned without re-initialization.
+
+        Returns:
+            page: The active browser page object.
+        """
         if self.page is None:
             self.playwright = await async_playwright().start()
             self.browser = await self.playwright.chromium.launch(headless=False)
@@ -38,12 +54,25 @@ class BrowserContext:
 
 @tool('open_browser', description='Open a visible browser window for web automation.')
 async def open_browser() -> str:
+    """Open the web browser by creating playwright process.
+
+    Returns:
+        A confirmation message
+    """
     await BrowserContext().ensure_page()
     return 'Opened a visible browser window that stays open for all subsequent commands.'
 
 
 @tool('goto', description='Navigate the browser to a URL. Use a single string argument named url, for example: {"url": "https://github.com"}.')
 async def goto(url: str) -> str:
+    """Navigate the browser to a URL.
+
+    Args:
+        url: The URL to navigate to.
+
+    Returns:
+        A confirmation message with the URL, or an error message if navigation fails.
+    """
     page = await BrowserContext().ensure_page()
     try:
         await page.goto(url, wait_until='domcontentloaded', timeout=30000)
@@ -53,6 +82,23 @@ async def goto(url: str) -> str:
 
 
 async def create_page_summary(*, include_title: bool = False, include_url: bool = False, include_links: bool = False, include_text: bool = False, include_inputs: bool = False) -> str:
+    """Generate a filtered summary of a web page's visible content.
+
+    This function extracts visible text, headings, paragraphs, links, and input
+    elements from the current page. It removes script, style, noscript, and SVG
+    tags before summarizing. Content is deduplicated to avoid repetition.
+
+    Args:
+        include_title: Whether to include the page title in the summary. Defaults to False.
+        include_url: Whether to include the page URL in the summary. Defaults to False.
+        include_links: Whether to include clickable links with their destinations. Defaults to False.
+        include_text: Whether to include visible text content (headings and short paragraphs). Defaults to False.
+        include_inputs: Whether to include input fields with their labels or types. Defaults to False.
+
+    Returns:
+        A multi-line string containing the page summary with selected information.
+    """
+    page = await BrowserContext().ensure_page()
     page = await BrowserContext().ensure_page()
     html = await page.content()
     soup = BeautifulSoup(html, 'html.parser')
@@ -115,24 +161,48 @@ async def create_page_summary(*, include_title: bool = False, include_url: bool 
 
 @tool('inspect_page', description='Get a filtered summary of visible elements on current web page.')
 async def inspect_page(user_request: str) -> str:
+    """Get a filtered summary of visible elements on current web page.
+
+    This tool combines two LLM-powered summaries: one for visible text content
+    and one for links and input elements, both filtered through a page summary
+    agent that removes content not relevant to the user's request.
+
+    Args:
+        user_request: The user's goal or question for which page elements are being inspected.
+
+    Returns:
+        A string containing two sections: text content filtered for relevance,
+        and links/inputs filtered for relevance.
+    """
     text_prompt = f'User\'s request: {user_request}\n\nVisible text on page, title and url: {await create_page_summary(include_title=True, include_url=True, include_text=True)}'
     text_filtered = await page_summary_agent.ainvoke(
         {'messages': [{'role': 'user', 'content': text_prompt}]}
     )
-    
+
     links_prompt = f'User\'s request: {user_request}\n\nLinks and inputs on page: {await create_page_summary(include_links=True, include_inputs=True)}'
     links_filtered = await page_summary_agent.ainvoke(
         {'messages': [{'role': 'user', 'content': links_prompt}]}
     )
-    
-    with open('misc/last_page_inspect.txt', 'w') as file:
-        file.write(text_filtered['messages'][-1].content + '\n\n' + links_filtered['messages'][-1].content)
-    
+
     return text_filtered['messages'][-1].content + '\n\n' + links_filtered['messages'][-1].content
 
 
 @tool('click', description='Click a visible element by its text, label, or CSS selector. Prefer meaningful text when possible.')
 async def click(target: str) -> str:
+    """Click a visible element by its text, label, or CSS selector.
+
+    This tool attempts multiple click strategies: CSS selectors, button role,
+    text content, labels, and placeholders. It tries CSS selectors first for
+    elements containing special characters (. # [ > = :), then tries Playwright's
+    smart locators in order of preference.
+
+    Args:
+        target: The text, label, placeholder, or CSS selector of the element to click.
+
+    Returns:
+        A confirmation message with the click result, or an error message if
+        the element cannot be found or clicked.
+    """
     page = await BrowserContext().ensure_page()
 
     if any(char in target for char in ['.', '#', '[', '>', '=', ':']):
@@ -167,6 +237,21 @@ async def click(target: str) -> str:
 
 @tool('type_text', description='Type text into a visible input field. Provide the text to enter and an optional field label or selector. Use the same smart matching logic as click().')
 async def type_text(text: str, selector: Optional[str] = None) -> str:
+    """Type text into a visible input field.
+
+    This tool supports two input modes: with a selector (CSS, label, placeholder, or text),
+    or without a selector (uses text matching on textbox roles, labels, or placeholders).
+    It attempts multiple locator strategies for flexibility.
+
+    Args:
+        text: The text to type into the input field.
+        selector: An optional CSS selector, label, placeholder, or text content to identify the field.
+            If not provided, searches for a textbox by the text content.
+
+    Returns:
+        A confirmation message with the fill result, or an error message if
+        the field cannot be found or filled.
+    """
     page = await BrowserContext().ensure_page()
 
     if selector:
@@ -215,6 +300,17 @@ async def type_text(text: str, selector: Optional[str] = None) -> str:
 
 @tool('press_key', description='Press a keyboard key.')
 async def press_key(key: str) -> str:
+    """Press a keyboard key.
+
+    This tool sends a key press to the active browser page, allowing interaction
+    with page elements that respond to keyboard input.
+
+    Args:
+        key: The key to press, such as 'Enter', 'Tab', 'Escape', or any custom key name.
+
+    Returns:
+        A confirmation message indicating the key was pressed.
+    """
     page = await BrowserContext().ensure_page()
     await page.keyboard.press(key)
     return f'Pressed {key}.'
@@ -222,6 +318,19 @@ async def press_key(key: str) -> str:
 
 @tool('wait_for', description='Wait for an element to appear. Returns success if element appears, or a message if timeout occurs.')
 async def wait_for(selector: str, timeout_ms: int = 10000) -> str:
+    """Wait for an element to appear on the page.
+
+    This tool blocks execution until the specified element becomes visible or
+    reachable in the DOM. Useful for waiting for dynamic content to load.
+
+    Args:
+        selector: The CSS selector, text, role, or label of the element to wait for.
+        timeout_ms: Maximum time to wait in milliseconds. Defaults to 10000 (10 seconds).
+
+    Returns:
+        A confirmation message if the element appears within timeout, or an error
+        message if the timeout is exceeded.
+    """
     page = await BrowserContext().ensure_page()
     try:
         await page.locator(selector).wait_for(timeout=timeout_ms)
@@ -232,10 +341,27 @@ async def wait_for(selector: str, timeout_ms: int = 10000) -> str:
 
 @tool('close_browser', description='Close the browser and cleanup.')
 async def close_browser() -> str:
+    """Close the browser and cleanup resources.
+
+    This tool delegates to close_browser_manual to properly close the browser
+    and release all Playwright resources.
+
+    Returns:
+        A confirmation message that the browser has been closed.
+    """
     return await close_browser_manual()
 
 
 async def close_browser_manual() -> str:
+    """Manually close the browser and cleanup all Playwright resources.
+
+    This function safely closes the browser context, page, and Playwright
+    instance, setting all references to None. It handles exceptions gracefully
+    to prevent errors if cleanup is already complete.
+
+    Returns:
+        A confirmation message that the browser has been closed.
+    """
     if BrowserContext().page is not None:
         try:
             await BrowserContext().page.close() # type: ignore

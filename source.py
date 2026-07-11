@@ -27,6 +27,7 @@ async def ensure_playwright_ready():
 
 
 async def main():
+    """Main entry point for the browser agent application."""
     await ensure_playwright_ready()
 
     while True:
