@@ -56,10 +56,13 @@ def _get_browser_context():
         BrowserContext: The shared browser context instance.
     """
     global _browser_context
+    
     if _browser_context is None:
         _browser_context = BrowserContext()
         actions.debug("BROWSER: BrowserContext() initialized")
+    
     actions.debug("BROWSER: got _browser_context")
+    
     return _browser_context
 
 
@@ -70,8 +73,9 @@ async def open_browser() -> str:
     Returns:
         A confirmation message
     """
-    await _get_browser_context().ensure_page()
     actions.debug("TOOL USAGE: open_browser")
+    
+    await _get_browser_context().ensure_page()
     return 'Opened a visible browser window that stays open for all subsequent commands.'
 
 
@@ -86,11 +90,14 @@ async def goto(url: str) -> str:
         A confirmation message with the URL, or an error message if navigation fails.
     """
     actions.debug("TOOL USAGE: goto")
+    
     page = await _get_browser_context().ensure_page()
+    
     try:
         await page.goto(url, wait_until='domcontentloaded', timeout=30000)
         actions.debug(f"TOOL USAGE: goto (Navigated to {url}) ")
         return f'Navigated to {url}.'
+    
     except Exception as e:
         actions.debug(f"TOOL USAGE: goto (Failed to navigate to {url}: {str(e)})")
         return f'Failed to navigate to {url}: {str(e)}'
@@ -114,6 +121,7 @@ async def create_page_summary(*, include_title: bool = False, include_url: bool 
         A multi-line string containing the page summary with selected information.
     """
     actions.debug(f"TOOL USAGE: create_page_summary ({include_title = }, {include_url = }, {include_links = }, {include_text = }, {include_inputs = })")
+    
     page = await _get_browser_context().ensure_page()
     html = await page.content()
     soup = BeautifulSoup(html, 'html.parser')
@@ -190,6 +198,7 @@ async def inspect_page(user_request: str) -> str:
         and links/inputs filtered for relevance.
     """
     actions.debug(f"TOOL USAGE: inspect_page ({user_request = })")
+    
     text_prompt = f'User\'s request: {user_request}\n\nVisible text on page, title and url: {await create_page_summary(include_title=True, include_url=True, include_text=True)}'
     text_filtered = await page_summary_agent.ainvoke(
         {'messages': [{'role': 'user', 'content': text_prompt}]}
@@ -222,6 +231,7 @@ async def click(target: str) -> str:
         the element cannot be found or clicked.
     """
     actions.debug(f"TOOL USAGE: click ({target = })")
+    
     page = await _get_browser_context().ensure_page()
 
     if any(char in target for char in ['.', '#', '[', '>', '=', ':']):
@@ -253,6 +263,7 @@ async def click(target: str) -> str:
         await page.locator(target).first.click(timeout=3000)
         actions.debug(f"TOOL USAGE: click (Clicked '{target}' via fallback locator)")
         return f"Clicked '{target}' via fallback locator."
+    
     except Exception:
         actions.debug(f"TOOL USAGE: click (Could not find or click any element matching: '{target}')")
         return f"Could not find or click any element matching: '{target}'. Please check the text or CSS selector."
@@ -276,6 +287,7 @@ async def type_text(text: str, selector: Optional[str] = None) -> str:
         the field cannot be found or filled.
     """
     actions.debug(f"TOOL USAGE: type_text ({text = }, {selector = })")
+    
     page = await _get_browser_context().ensure_page()
 
     if selector:
@@ -283,6 +295,7 @@ async def type_text(text: str, selector: Optional[str] = None) -> str:
             try:
                 await page.locator(selector).fill(text)
                 return f"Successfully filled input field with CSS selector: '{selector}'."
+            
             except Exception as e:
                 return f"Failed to fill input using CSS selector '{selector}': {str(e)}"
 
@@ -299,8 +312,10 @@ async def type_text(text: str, selector: Optional[str] = None) -> str:
                     await locator.first.fill(text)
                     actions.debug(f"TOOL USAGE: type_text (Successfully filled input field labeled/placeholder with text: '{selector}')")
                     return f"Successfully filled input field labeled/placeholder with text: '{selector}'."
+            
             except Exception:
                 continue
+        
         actions.debug(f"TOOL USAGE: type_text (Could not find visible input field matching: '{selector}')")
         return f"Could not find visible input field matching: '{selector}'. Please check the label, placeholder, or text content."
 
@@ -318,6 +333,7 @@ async def type_text(text: str, selector: Optional[str] = None) -> str:
                 await locator.first.fill(text)
                 actions.debug(f"TOOL USAGE: type_text (Successfully filled input field with text: '{text}')")
                 return f"Successfully filled input field with text: '{text}'."
+        
         except Exception:
             continue
     
@@ -339,9 +355,12 @@ async def press_key(key: str) -> str:
         A confirmation message indicating the key was pressed.
     """
     actions.debug(f"TOOL USAGE: press_key ({key = })")
+    
     page = await _get_browser_context().ensure_page()
     await page.keyboard.press(key)
+    
     actions.debug(f"TOOL USAGE: press_key (Pressed {key})")
+    
     return f'Pressed {key}.'
 
 
@@ -361,11 +380,14 @@ async def wait_for(selector: str, timeout_ms: int = 10000) -> str:
         message if the timeout is exceeded.
     """
     actions.debug(f"TOOL USAGE: wait_for ({selector = }, {timeout_ms = })")
+    
     page = await _get_browser_context().ensure_page()
+    
     try:
         await page.locator(selector).wait_for(timeout=timeout_ms)
         actions.debug(f"TOOL USAGE: wait_for (Successfully waited for element: {selector})")
         return f'Successfully waited for element: {selector}'
+    
     except Exception as e:
         actions.debug(f"TOOL USAGE: wait_for (Could not wait for element '{selector}' within {timeout_ms}ms timeout: {str(e)})")
         return f'Could not wait for element "{selector}" within {timeout_ms}ms timeout: {str(e)}'
