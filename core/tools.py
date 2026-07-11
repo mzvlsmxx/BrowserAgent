@@ -10,21 +10,10 @@ from core.sub_agents import page_summary_agent
 
 
 class BrowserContext:
-    """Singleton class to manage Playwright browser instance across all tools."""
-
-    __instance = None
-
-    def __new__(cls):
-        """Create a singleton instance of BrowserContext.
-
-        Returns:
-            BrowserContext: The singleton instance.
-        """
-        if cls.__instance is None:
-            cls.__instance = super().__new__(cls)
-        return cls.__instance
+    """Manages a single Playwright browser instance."""
 
     def __init__(self):
+        """Initialize the browser context components."""
         self.playwright = None
         self.browser = None
         self.context = None
@@ -52,6 +41,24 @@ class BrowserContext:
         return self.page
 
 
+_browser_context: BrowserContext | None = None
+
+
+def _get_browser_context():
+    """Get or create the single browser context instance.
+
+    This ensures all tools share the same browser instance, preventing
+    multiple browser windows from opening.
+
+    Returns:
+        BrowserContext: The shared browser context instance.
+    """
+    global _browser_context
+    if _browser_context is None:
+        _browser_context = BrowserContext()
+    return _browser_context
+
+
 @tool('open_browser', description='Open a visible browser window for web automation.')
 async def open_browser() -> str:
     """Open the web browser by creating playwright process.
@@ -59,7 +66,7 @@ async def open_browser() -> str:
     Returns:
         A confirmation message
     """
-    await BrowserContext().ensure_page()
+    await _get_browser_context().ensure_page()
     return 'Opened a visible browser window that stays open for all subsequent commands.'
 
 
@@ -73,7 +80,7 @@ async def goto(url: str) -> str:
     Returns:
         A confirmation message with the URL, or an error message if navigation fails.
     """
-    page = await BrowserContext().ensure_page()
+    page = await _get_browser_context().ensure_page()
     try:
         await page.goto(url, wait_until='domcontentloaded', timeout=30000)
         return f'Navigated to {url}.'
@@ -98,8 +105,7 @@ async def create_page_summary(*, include_title: bool = False, include_url: bool 
     Returns:
         A multi-line string containing the page summary with selected information.
     """
-    page = await BrowserContext().ensure_page()
-    page = await BrowserContext().ensure_page()
+    page = await _get_browser_context().ensure_page()
     html = await page.content()
     soup = BeautifulSoup(html, 'html.parser')
 
@@ -203,7 +209,7 @@ async def click(target: str) -> str:
         A confirmation message with the click result, or an error message if
         the element cannot be found or clicked.
     """
-    page = await BrowserContext().ensure_page()
+    page = await _get_browser_context().ensure_page()
 
     if any(char in target for char in ['.', '#', '[', '>', '=', ':']):
         try:
@@ -252,7 +258,7 @@ async def type_text(text: str, selector: Optional[str] = None) -> str:
         A confirmation message with the fill result, or an error message if
         the field cannot be found or filled.
     """
-    page = await BrowserContext().ensure_page()
+    page = await _get_browser_context().ensure_page()
 
     if selector:
         if any(char in selector for char in ['.', '#', '[', '>', '=', ':']):
@@ -311,7 +317,7 @@ async def press_key(key: str) -> str:
     Returns:
         A confirmation message indicating the key was pressed.
     """
-    page = await BrowserContext().ensure_page()
+    page = await _get_browser_context().ensure_page()
     await page.keyboard.press(key)
     return f'Pressed {key}.'
 
@@ -331,7 +337,7 @@ async def wait_for(selector: str, timeout_ms: int = 10000) -> str:
         A confirmation message if the element appears within timeout, or an error
         message if the timeout is exceeded.
     """
-    page = await BrowserContext().ensure_page()
+    page = await _get_browser_context().ensure_page()
     try:
         await page.locator(selector).wait_for(timeout=timeout_ms)
         return f'Successfully waited for element: {selector}'
@@ -362,17 +368,17 @@ async def close_browser_manual() -> str:
     Returns:
         A confirmation message that the browser has been closed.
     """
-    if BrowserContext().page is not None:
+    if _get_browser_context().page is not None:
         try:
-            await BrowserContext().page.close() # type: ignore
-            await BrowserContext().context.close() # type: ignore
-            await BrowserContext().browser.close() # type: ignore
-            await BrowserContext().playwright.stop() # type: ignore
+            await _get_browser_context().page.close() # type: ignore
+            await _get_browser_context().context.close() # type: ignore
+            await _get_browser_context().browser.close() # type: ignore
+            await _get_browser_context().playwright.stop() # type: ignore
         except Exception:
             pass
 
-    BrowserContext().playwright = None
-    BrowserContext().browser = None
-    BrowserContext().context = None
-    BrowserContext().page = None
+    _get_browser_context().playwright = None
+    _get_browser_context().browser = None
+    _get_browser_context().context = None
+    _get_browser_context().page = None
     return 'Closed the browser.'
