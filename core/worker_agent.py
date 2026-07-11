@@ -1,69 +1,12 @@
 from typing import Optional
 
-from bs4 import BeautifulSoup
-from langchain.tools import tool
 from langchain.agents import create_agent
 from langchain.chat_models import init_chat_model
-from playwright.async_api import async_playwright
+from langchain.tools import tool
 
-from core.sub_agents import page_summary_agent
+from core.browser import _get_browser_context
+from core.page_inspector_agent import PageInspectorResponseFormat, page_inspector_agent as page_inspector
 from logs import actions
-
-
-class BrowserContext:
-    """Manages a single Playwright browser instance."""
-
-    def __init__(self):
-        """Initialize the browser context components."""
-        self.playwright = None
-        self.browser = None
-        self.context = None
-        self.page = None
-
-    async def ensure_page(self):
-        """Ensure a browser page is available, creating it if necessary.
-
-        This method lazily initializes Playwright, launches the browser, creates
-        a context with specified viewport, and returns an active page. If a page
-        already exists, it is returned without re-initialization.
-
-        Returns:
-            page: The active browser page object.
-        """
-        if self.page is None:
-            self.playwright = await async_playwright().start()
-            self.browser = await self.playwright.chromium.launch(headless=False)
-            self.context = await self.browser.new_context(viewport={'width': 1440, 'height': 900})
-            if self.context.pages:
-                self.page = self.context.pages[0]
-            else:
-                self.page = await self.context.new_page()
-
-        actions.debug("BROWSER: Page ensured")
-        return self.page
-
-
-_browser_context: BrowserContext | None = None
-
-
-def _get_browser_context():
-    """Get or create the single browser context instance.
-
-    This ensures all tools share the same browser instance, preventing
-    multiple browser windows from opening.
-
-    Returns:
-        BrowserContext: The shared browser context instance.
-    """
-    global _browser_context
-    
-    if _browser_context is None:
-        _browser_context = BrowserContext()
-        actions.debug("BROWSER: BrowserContext() initialized")
-    
-    actions.debug("BROWSER: got _browser_context")
-    
-    return _browser_context
 
 
 @tool('open_browser', description='Open a visible browser window for web automation.')
@@ -103,115 +46,25 @@ async def goto(url: str) -> str:
         return f'Failed to navigate to {url}: {str(e)}'
 
 
-async def create_page_summary(*, include_title: bool = False, include_url: bool = False, include_links: bool = False, include_text: bool = False, include_inputs: bool = False) -> str:
-    """Generate a filtered summary of a web page's visible content.
-
-    This function extracts visible text, headings, paragraphs, links, and input
-    elements from the current page. It removes script, style, noscript, and SVG
-    tags before summarizing. Content is deduplicated to avoid repetition.
+@tool('get_relevant_elements', description='Get a list of relevant elements that can be used to achieve task completion.')
+async def get_relevant_elements(current_goal: str) -> str:
+    """Open the web browser by creating playwright process.
 
     Args:
-        include_title: Whether to include the page title in the summary. Defaults to False.
-        include_url: Whether to include the page URL in the summary. Defaults to False.
-        include_links: Whether to include clickable links with their destinations. Defaults to False.
-        include_text: Whether to include visible text content (headings and short paragraphs). Defaults to False.
-        include_inputs: Whether to include input fields with their labels or types. Defaults to False.
-
+        current_goal: Current goal
+    
     Returns:
-        A multi-line string containing the page summary with selected information.
+        A confirmation message
     """
-    actions.debug(f"TOOL USAGE: create_page_summary ({include_title = }, {include_url = }, {include_links = }, {include_text = }, {include_inputs = })")
+    actions.debug("TOOL USAGE: get_relevant_elements")
     
-    page = await _get_browser_context().ensure_page()
-    html = await page.content()
-    soup = BeautifulSoup(html, 'html.parser')
-
-    for tag in soup(['script', 'style', 'noscript', 'svg']):
-        tag.decompose()
-
-    title = ' '.join(soup.title.get_text(strip=True).split()) if soup.title else 'Untitled page'
-    url = page.url
-    
-    summary_lines = [f'Title: {title}', f'URL: {url}']
-    
-    if not any([include_links, include_text, include_inputs]):
-        return '\n\n'.join(summary_lines)
-
-    headings = []
-    for tag in soup(['h1', 'h2', 'h3', 'h4']):
-        text = ' '.join(tag.get_text(separator=' ', strip=True).split())
-        if text:
-            headings.append(text)
-
-    paragraphs = []
-    for tag in soup(['p', 'li', 'button', 'label']):
-        text = ' '.join(tag.get_text(separator=' ', strip=True).split())
-        if text and len(text) < 140:
-            paragraphs.append(text)
-
-    links = []
-    for a in soup.find_all('a', href=True):
-        text = ' '.join(a.get_text(separator=' ', strip=True).split())
-        if text:
-            links.append(f'{text} -> {a["href"]}')
-
-    inputs = []
-    for el in soup.find_all(['input', 'textarea', 'select']):
-        label = el.get('placeholder') or el.get('aria-label') or ''
-        input_type = el.get('type') or el.name or el.name or el.name
-        if label:
-            inputs.append(f'{input_type} ({label})')
-        elif str(input_type) != "hidden":
-            inputs.append(str(input_type))
-
-    seen = []
-    text_snippets = []
-    for item in headings + paragraphs:
-        if item not in seen:
-            seen.append(item)
-            text_snippets.append(item)
-
-
-    if text_snippets and include_text:
-        summary_lines.append('Visible text: ' + ' | '.join(text_snippets))
-    if links and include_links:
-        summary_lines.append('Links: ' + '; '.join(links))
-    if inputs and include_inputs:
-        summary_lines.append('Inputs: ' + ', '.join(inputs))
-
-    return '\n\n'.join(summary_lines)
-
-
-@tool('inspect_page', description='Get a filtered summary of visible elements on current web page.')
-async def inspect_page(user_request: str) -> str:
-    """Get a filtered summary of visible elements on current web page.
-
-    This tool combines two LLM-powered summaries: one for visible text content
-    and one for links and input elements, both filtered through a page summary
-    agent that removes content not relevant to the user's request.
-
-    Args:
-        user_request: The actual prompt that user gave to core agent.
-
-    Returns:
-        A string containing two sections: text content filtered for relevance,
-        and links/inputs filtered for relevance.
-    """
-    actions.debug(f"TOOL USAGE: inspect_page ({user_request = })")
-    
-    text_prompt = f'User\'s request: {user_request}\n\nVisible text on page, title and url: {await create_page_summary(include_title=True, include_url=True, include_text=True)}'
-    text_filtered = await page_summary_agent.ainvoke(
-        {'messages': [{'role': 'user', 'content': text_prompt}]}
+    inspector_response = await page_inspector.ainvoke(
+        {'messages': [{'role': 'user', 'content': current_goal}]}
     )
-
-    links_prompt = f'User\'s request: {user_request}\n\nLinks and inputs on page: {await create_page_summary(include_links=True, include_inputs=True)}'
-    links_filtered = await page_summary_agent.ainvoke(
-        {'messages': [{'role': 'user', 'content': links_prompt}]}
-    )
+    relevant_elements = inspector_response['structured_response']
     
-    actions.debug(f"TOOL USAGE: inspect_page (\n{text_filtered['messages'][-1].content + '\n\n' + links_filtered['messages'][-1].content}\n)")
-
-    return text_filtered['messages'][-1].content + '\n\n' + links_filtered['messages'][-1].content
+    actions.debug(f"TOOL USAGE: get_relevant_elements (\n{relevant_elements = }\n)")
+    return relevant_elements
 
 
 @tool('click', description='Click a visible element by its text, label, or CSS selector. Prefer meaningful text when possible.')
@@ -433,3 +286,16 @@ async def close_browser_manual() -> str:
     _get_browser_context().page = None
     actions.debug(f"TOOL USAGE: close_browser_manual (Closed the browser)")
     return 'Closed the browser.'
+
+
+worker_agent = create_agent(
+    model=init_chat_model(
+        model='llama-3.3-70b-versatile',
+        model_provider='groq',
+        temperature=0,
+    ),
+    system_prompt=(
+        ''
+    ),
+    tools=[open_browser, goto, get_relevant_elements, click, type_text, press_key, wait_for, close_browser]
+)

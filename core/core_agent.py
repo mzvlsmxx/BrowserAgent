@@ -1,8 +1,22 @@
 from langchain.agents import create_agent
 from langchain.chat_models import init_chat_model
 from langgraph.checkpoint.memory import InMemorySaver
+from langchain.tools import tool
 
-from core.tools import open_browser, goto, click, inspect_page, type_text, press_key, wait_for, close_browser
+# from core.sub_agents import page_summary_agent
+from logs import actions
+
+
+@tool('create_task', description='Creates a small task for worker agent to achieve')
+async def create_task() -> str:
+    """Creates a task
+
+    Returns:
+        A confirmation message
+    """
+    actions.debug("TOOL USAGE: ")
+    
+    return 'Opened a visible browser window that stays open for all subsequent commands.'
 
 
 core_agent = create_agent(
@@ -11,7 +25,7 @@ core_agent = create_agent(
         model_provider='groq',
         temperature=0,
     ),
-    tools=[open_browser, goto, click, inspect_page, type_text, press_key, wait_for, close_browser],
+    tools=[],
     system_prompt=(
         'You are a helpful browser automation agent. '
         'Interpret each user request as a goal and choose a relevant action sequence based on the current page, available tools and the goal. '
@@ -22,7 +36,7 @@ core_agent = create_agent(
         'Reason step by step, use the smallest useful action first, and continue until the task is complete. '
         'For interaction, use click or type_text with meaningful targets rather than brittle selectors. '
         'For url navigation, use the goto tool with a full URL. '
-        'If the request is ambiguous, ask a short clarifying question instead of guessing. '
+        'If the request is ambiguous or unclear, ask a short clarifying question instead of guessing. '
         'Do not claim success unless you used the browser tools to verify it.'
         'Do not close the browser until you asked to.'
     ),
