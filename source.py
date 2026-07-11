@@ -6,8 +6,7 @@ from dotenv import find_dotenv, load_dotenv
 
 load_dotenv(find_dotenv())
 
-from core import agent
-from core.sub_tools import close_browser_manual
+from core import agent, close_browser_manual
 from logs import actions
 
 

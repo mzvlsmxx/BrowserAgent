@@ -14,11 +14,13 @@ async def create_task(task: str) -> str:
     Returns:
         A confirmation message
     """
-    actions.debug("TOOL USAGE: create_task")
+    actions.debug(f"TOOL USAGE: create_task ({task = })")
     
     worker_response = await worker.ainvoke(
         {'messages': [{'role': 'user', 'content': task}]}
     )
+    
+    actions.debug(f"TOOL USAGE: create_task (worker_response: {worker_response['messages'][-1].content})")
     
     return worker_response['messages'][-1].content
 

@@ -71,6 +71,8 @@ async def inspect_page() -> list[dict]:
                 {'type': 'input', 'content': str(input_type), 'hint': ''}
             )
 
+    actions.debug(f"TOOL USAGE: inspect_page (\n{result}\n)")
+    
     return result
 
 
