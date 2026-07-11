@@ -7,6 +7,7 @@ from langchain.chat_models import init_chat_model
 from playwright.async_api import async_playwright
 
 from core.sub_agents import page_summary_agent
+from logs import actions
 
 
 class BrowserContext:
@@ -38,6 +39,7 @@ class BrowserContext:
             else:
                 self.page = await self.context.new_page()
 
+        actions.debug("BROWSER: Page ensured")
         return self.page
 
 
@@ -56,6 +58,8 @@ def _get_browser_context():
     global _browser_context
     if _browser_context is None:
         _browser_context = BrowserContext()
+        actions.debug("BROWSER: BrowserContext() initialized")
+    actions.debug("BROWSER: got _browser_context")
     return _browser_context
 
 
@@ -67,6 +71,7 @@ async def open_browser() -> str:
         A confirmation message
     """
     await _get_browser_context().ensure_page()
+    actions.debug("TOOL USAGE: open_browser")
     return 'Opened a visible browser window that stays open for all subsequent commands.'
 
 
@@ -80,11 +85,14 @@ async def goto(url: str) -> str:
     Returns:
         A confirmation message with the URL, or an error message if navigation fails.
     """
+    actions.debug("TOOL USAGE: goto")
     page = await _get_browser_context().ensure_page()
     try:
         await page.goto(url, wait_until='domcontentloaded', timeout=30000)
+        actions.debug(f"TOOL USAGE: goto (Navigated to {url}) ")
         return f'Navigated to {url}.'
     except Exception as e:
+        actions.debug(f"TOOL USAGE: goto (Failed to navigate to {url}: {str(e)})")
         return f'Failed to navigate to {url}: {str(e)}'
 
 
@@ -105,6 +113,7 @@ async def create_page_summary(*, include_title: bool = False, include_url: bool 
     Returns:
         A multi-line string containing the page summary with selected information.
     """
+    actions.debug(f"TOOL USAGE: create_page_summary ({include_title = }, {include_url = }, {include_links = }, {include_text = }, {include_inputs = })")
     page = await _get_browser_context().ensure_page()
     html = await page.content()
     soup = BeautifulSoup(html, 'html.parser')
@@ -174,12 +183,13 @@ async def inspect_page(user_request: str) -> str:
     agent that removes content not relevant to the user's request.
 
     Args:
-        user_request: The user's goal or question for which page elements are being inspected.
+        user_request: The actual prompt that user gave to core agent.
 
     Returns:
         A string containing two sections: text content filtered for relevance,
         and links/inputs filtered for relevance.
     """
+    actions.debug(f"TOOL USAGE: inspect_page ({user_request = })")
     text_prompt = f'User\'s request: {user_request}\n\nVisible text on page, title and url: {await create_page_summary(include_title=True, include_url=True, include_text=True)}'
     text_filtered = await page_summary_agent.ainvoke(
         {'messages': [{'role': 'user', 'content': text_prompt}]}
@@ -189,6 +199,8 @@ async def inspect_page(user_request: str) -> str:
     links_filtered = await page_summary_agent.ainvoke(
         {'messages': [{'role': 'user', 'content': links_prompt}]}
     )
+    
+    actions.debug(f"TOOL USAGE: inspect_page (\n{text_filtered['messages'][-1].content + '\n\n' + links_filtered['messages'][-1].content}\n)")
 
     return text_filtered['messages'][-1].content + '\n\n' + links_filtered['messages'][-1].content
 
@@ -209,6 +221,7 @@ async def click(target: str) -> str:
         A confirmation message with the click result, or an error message if
         the element cannot be found or clicked.
     """
+    actions.debug(f"TOOL USAGE: click ({target = })")
     page = await _get_browser_context().ensure_page()
 
     if any(char in target for char in ['.', '#', '[', '>', '=', ':']):
@@ -230,14 +243,18 @@ async def click(target: str) -> str:
             if await locator.first.is_visible(timeout=3000):
                 await locator.first.click(timeout=5000)
                 await page.wait_for_timeout(1000)
+                actions.debug(f"TOOL USAGE: click (Successfully clicked element with text/label: '{target}')")
                 return f"Successfully clicked element with text/label: '{target}'."
+            
         except Exception:
             continue
 
     try:
         await page.locator(target).first.click(timeout=3000)
+        actions.debug(f"TOOL USAGE: click (Clicked '{target}' via fallback locator)")
         return f"Clicked '{target}' via fallback locator."
     except Exception:
+        actions.debug(f"TOOL USAGE: click (Could not find or click any element matching: '{target}')")
         return f"Could not find or click any element matching: '{target}'. Please check the text or CSS selector."
 
 
@@ -258,6 +275,7 @@ async def type_text(text: str, selector: Optional[str] = None) -> str:
         A confirmation message with the fill result, or an error message if
         the field cannot be found or filled.
     """
+    actions.debug(f"TOOL USAGE: type_text ({text = }, {selector = })")
     page = await _get_browser_context().ensure_page()
 
     if selector:
@@ -279,10 +297,11 @@ async def type_text(text: str, selector: Optional[str] = None) -> str:
             try:
                 if await locator.first.is_visible(timeout=3000):
                     await locator.first.fill(text)
+                    actions.debug(f"TOOL USAGE: type_text (Successfully filled input field labeled/placeholder with text: '{selector}')")
                     return f"Successfully filled input field labeled/placeholder with text: '{selector}'."
             except Exception:
                 continue
-
+        actions.debug(f"TOOL USAGE: type_text (Could not find visible input field matching: '{selector}')")
         return f"Could not find visible input field matching: '{selector}'. Please check the label, placeholder, or text content."
 
     locators = [
@@ -297,10 +316,12 @@ async def type_text(text: str, selector: Optional[str] = None) -> str:
         try:
             if await locator.first.is_visible(timeout=3000):
                 await locator.first.fill(text)
+                actions.debug(f"TOOL USAGE: type_text (Successfully filled input field with text: '{text}')")
                 return f"Successfully filled input field with text: '{text}'."
         except Exception:
             continue
-
+    
+    actions.debug(f"TOOL USAGE: type_text (Could not find visible input field)")
     return f"Could not find visible input field. Please provide a field label, placeholder, or selector to specify which field to fill."
 
 
@@ -317,8 +338,10 @@ async def press_key(key: str) -> str:
     Returns:
         A confirmation message indicating the key was pressed.
     """
+    actions.debug(f"TOOL USAGE: press_key ({key = })")
     page = await _get_browser_context().ensure_page()
     await page.keyboard.press(key)
+    actions.debug(f"TOOL USAGE: press_key (Pressed {key})")
     return f'Pressed {key}.'
 
 
@@ -337,11 +360,14 @@ async def wait_for(selector: str, timeout_ms: int = 10000) -> str:
         A confirmation message if the element appears within timeout, or an error
         message if the timeout is exceeded.
     """
+    actions.debug(f"TOOL USAGE: wait_for ({selector = }, {timeout_ms = })")
     page = await _get_browser_context().ensure_page()
     try:
         await page.locator(selector).wait_for(timeout=timeout_ms)
+        actions.debug(f"TOOL USAGE: wait_for (Successfully waited for element: {selector})")
         return f'Successfully waited for element: {selector}'
     except Exception as e:
+        actions.debug(f"TOOL USAGE: wait_for (Could not wait for element '{selector}' within {timeout_ms}ms timeout: {str(e)})")
         return f'Could not wait for element "{selector}" within {timeout_ms}ms timeout: {str(e)}'
 
 
@@ -355,6 +381,7 @@ async def close_browser() -> str:
     Returns:
         A confirmation message that the browser has been closed.
     """
+    actions.debug(f"TOOL USAGE: close_browser")
     return await close_browser_manual()
 
 
@@ -375,10 +402,12 @@ async def close_browser_manual() -> str:
             await _get_browser_context().browser.close() # type: ignore
             await _get_browser_context().playwright.stop() # type: ignore
         except Exception:
+            actions.debug(f"TOOL USAGE: close_browser_manual (Exception occured)")
             pass
 
     _get_browser_context().playwright = None
     _get_browser_context().browser = None
     _get_browser_context().context = None
     _get_browser_context().page = None
+    actions.debug(f"TOOL USAGE: close_browser_manual (Closed the browser)")
     return 'Closed the browser.'

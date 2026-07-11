@@ -8,6 +8,7 @@ load_dotenv(find_dotenv())
 
 from core import agent
 from core.tools import close_browser_manual
+from logs import actions
 
 
 async def ensure_playwright_ready():
@@ -32,6 +33,7 @@ async def main():
 
     while True:
         user_prompt = input('\n[Request (blank to quit)]\n>> ').strip()
+        actions.debug(f"USER PROMPT: {user_prompt}")
         if not user_prompt:
             break
 
@@ -42,6 +44,8 @@ async def main():
                 config=RunnableConfig(configurable={'thread_id': '1'})
             )
             print('\n\n[Agent response]\n')
+            
+            actions.debug(f"AGENT RESPONSE MESAGE: {response['messages'][-1].content}")
             print(response['messages'][-1].content)
 
         except Exception as exc:

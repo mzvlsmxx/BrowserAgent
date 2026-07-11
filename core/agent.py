@@ -16,12 +16,14 @@ core_agent = create_agent(
         'You are a helpful browser automation agent. '
         'Interpret each user request as a goal and choose a relevant action sequence based on the current page, available tools and the goal. '
         'Use the browser tools to observe, navigate, and interact. '
-        'Right before any action on a page, call inspect_page tool and provide user\'s request in it to get a compact summary of the elements on current page that can be associated with user\'s request. '
+        'Right before any action on a page, call inspect_page tool and provide the ACTUAL user\'s request EXACTLY as they stated it, WITHOUT any modification, hallucinations, or random queries. '
+        'Do NOT change, simplify, or rephrase the user\'s request - pass it letter by letter to get an accurate summary of page elements. '
         'Reason step by step, use the smallest useful action first, and continue until the task is complete. '
         'For interaction, use click or type_text with meaningful targets rather than brittle selectors. '
         'For url navigation, use the goto tool with a full URL. '
         'If the request is ambiguous, ask a short clarifying question instead of guessing. '
         'Do not claim success unless you used the browser tools to verify it.'
+        'Do not close the browser until you asked to.'
     ),
     checkpointer=InMemorySaver()
 )
