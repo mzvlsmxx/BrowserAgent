@@ -1,7 +1,7 @@
 from logging import Logger, getLogger, Formatter, DEBUG, INFO, WARNING, ERROR, FileHandler
 
 universal_formatter: Formatter = Formatter(
-    '%(asctime)s : [%(levelname)s] : %(name)s : %(message)s'
+    '%(asctime)s : [%(levelname)s] : [%(lineno)s] %(filename)s : %(message)s'
 )
 
 #  Logger for other modules

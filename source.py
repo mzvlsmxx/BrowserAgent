@@ -20,18 +20,20 @@ async def ensure_playwright_ready():
             await browser.close()
         finally:
             await pw.stop()
-        print("[Playwright ready]")
+        actions.debug(f"CHECK: Playwright ready")
     except Exception as exc:
-        print(f"[ERROR] Playwright not ready: {exc}")
+        actions.error(f"CHECK: Playwright not ready: {exc}")
         sys.exit(1)
 
 
 async def main():
     """Main entry point for the browser agent application."""
+    actions.debug(f"SYSTEM START")
+
     await ensure_playwright_ready()
 
     while True:
-        user_prompt = input('\n[Request (blank to quit)]\n>> ').strip()
+        user_prompt = input('[Request (blank to quit)]\n>> ').strip()
         actions.debug(f"USER PROMPT: {user_prompt}")
         if not user_prompt:
             break
@@ -53,6 +55,8 @@ async def main():
             traceback.print_exc()
 
     await close_browser_manual()
+    
+    actions.debug(f"SYSTEM EXIT")
 
 
 if __name__ == '__main__':
