@@ -1,3 +1,4 @@
+import os
 from typing import Optional
 
 from langchain.agents import create_agent
@@ -291,8 +292,8 @@ async def close_browser_manual() -> str:
 
 worker_agent = create_agent(
     model=init_chat_model(
-        model='llama-3.3-70b-versatile',
-        model_provider='groq',
+        model=os.getenv("MODEL", "llama-3.3-70b-versatile"),
+        model_provider=os.getenv("MODEL_PROVIDER", "groq"),
         temperature=0,
     ),
     system_prompt=(

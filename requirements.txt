@@ -1,4 +1,5 @@
 langchain
+langchain-ollama
 langchain-mcp-adapters
 mcp[cli]
 python-dotenv

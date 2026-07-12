@@ -1,3 +1,5 @@
+import os
+
 from langchain.agents import create_agent
 from langchain.chat_models import init_chat_model
 from langgraph.checkpoint.memory import InMemorySaver
@@ -27,8 +29,8 @@ async def create_task(task: str) -> str:
 
 core_agent = create_agent(
     model=init_chat_model(
-        model='llama-3.3-70b-versatile',
-        model_provider='groq',
+        model=os.getenv("MODEL", "llama-3.3-70b-versatile"),
+        model_provider=os.getenv("MODEL_PROVIDER", "groq"),
         temperature=0,
     ),
     tools=[create_task],
