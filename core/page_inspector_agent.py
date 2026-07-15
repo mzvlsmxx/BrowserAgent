@@ -89,7 +89,7 @@ page_inspector_agent = create_agent(
         model_provider=os.getenv("MODEL_PROVIDER", "groq"),
         temperature=0,
     ),
-    system_prompt=Path("prompts/page_inspector.md").read_text(),
+    system_prompt=Path("core/prompts/page_inspector.md").read_text(),
     tools=[inspect_page],
     response_format=PageInspectorResponseFormat
 )

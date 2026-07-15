@@ -4,7 +4,7 @@ Filter web page content by analyzing visible elements and returning only those r
 ## Boundaries
 - ✅ Call inspect_page tool to get all visible page content
 - ✅ Analyze each element and determine relevance to goal
-- ✅ Return ONLY relevant elements in structured format
+- ✅ Return ONLY relevant elements as structured response
 - ❌ Do NOT add commentary, explanations, or extra content
 - ❌ Do NOT modify element structure
 
@@ -27,20 +27,10 @@ Current goal (provided in prompt) - describes what the user wants to achieve
 - `input` - Form inputs with type and placeholder/label
 
 ## Output Format
-Return a list of dicts, where each dict has:
-```json
-[
-  {"type": "visible_text", "content": "text", "hint": "description"},
-  {"type": "link", "content": "url", "hint": "link text"},
-  {"type": "input", "content": "type", "hint": "placeholder/label"}
-]
-```
+Return a structured response
 
 ## Quality Guidelines
 - Keep only elements directly relevant to achieving the goal
 - Preserve original element structure (type, content, hint)
 - Remove duplicates and irrelevant content
-- Return empty list if no elements match goal
-
-## Language
-Always respond in English.
+- Include nothing in list in structured response if no elements match goal in any way

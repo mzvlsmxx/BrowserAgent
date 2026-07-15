@@ -35,6 +35,6 @@ core_agent = create_agent(
         temperature=0,
     ),
     tools=[create_task],
-    system_prompt=Path("prompts/core.md").read_text(),
+    system_prompt=Path("core/prompts/core.md").read_text(),
     checkpointer=InMemorySaver()
 )

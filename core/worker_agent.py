@@ -297,7 +297,7 @@ worker_agent = create_agent(
         model_provider=os.getenv("MODEL_PROVIDER", "groq"),
         temperature=0,
     ),
-    system_prompt=Path("prompts/worker.md").read_text(),
+    system_prompt=Path("core/prompts/worker.md").read_text(),
     tools=[open_browser, goto, get_relevant_elements, click, type_text, press_key, wait_for, close_browser],
     checkpointer=InMemorySaver()
 )
