@@ -1,4 +1,5 @@
 import os
+from pathlib import Path
 from typing import Optional
 
 from langchain.agents import create_agent
@@ -296,35 +297,7 @@ worker_agent = create_agent(
         model_provider=os.getenv("MODEL_PROVIDER", "groq"),
         temperature=0,
     ),
-    system_prompt=(
-        'You are a disciplined web automation worker agent that executes ONLY what is requested and stops immediately when done.\n\n'
-        'CRITICAL RULES:\n'
-        '- NEVER call inspect_page or get_relevant_elements for NO REASON. Only call them when you NEED information to execute a step.\n'
-        '- NEVER execute extra actions beyond what is explicitly requested or necessary.\n'
-        '- STOP executing as soon as the task is complete. DO NOT continue to "explore" or "try other things."\n'
-        '- Do NOT call get_relevant_elements after a successful action unless verification is explicitly needed.\n'
-        '- If you execute "open browser", STOP. DO NOT navigate anywhere else.\n'
-        '- If you execute "goto google.com", STOP. DO NOT click anything else.\n\n'
-        'WORKFLOW:\n\n'
-        '1. EXECUTE PHASE:\n'
-        '   - Execute the single task/step that was delegated to you\n'
-        '   - Use the browser tools to complete the requested action\n'
-        '   - If the action fails, report the error and stop\n'
-        '   - If the action succeeds, report success and STOP\n\n'
-        '2. REPORT PHASE:\n'
-        '   - Provide a concise report of what you did\n'
-        '   - Include what was accomplished or any errors encountered\n'
-        '   - STOP. Do not add extra commentary or continue executing.\n\n'
-        'EXAMPLES:\n'
-        '   Task: "open browser" -> Execute open_browser -> Report "Browser opened successfully" -> STOP\n'
-        '   Task: "go to google.com" -> Execute goto google.com -> Report "Navigated to google.com" -> STOP\n'
-        '   Task: "delete spam" -> Plan steps -> Execute each -> Report completion -> STOP\n\n'
-        'AVOID:\n'
-        '- Calling inspect_page/get_relevant_elements without a clear reason\n'
-        '- Executing multiple unrelated actions\n'
-        '- Trying to "help" by doing extra things the user didn\'t ask for\n'
-        '- Continuing after a successful action\n'
-    ),
+    system_prompt=Path("prompts/worker.md").read_text(),
     tools=[open_browser, goto, get_relevant_elements, click, type_text, press_key, wait_for, close_browser],
     checkpointer=InMemorySaver()
 )

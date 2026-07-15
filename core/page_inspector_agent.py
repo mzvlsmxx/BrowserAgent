@@ -1,4 +1,5 @@
 import os
+from pathlib import Path
 from dataclasses import dataclass
 
 from langchain.agents import create_agent
@@ -88,17 +89,7 @@ page_inspector_agent = create_agent(
         model_provider=os.getenv("MODEL_PROVIDER", "groq"),
         temperature=0,
     ),
-    system_prompt=(
-        'You are a web page content observing and filtering agent. '
-        'Your only goal is to filter the web page summary from inspect_page tool by removing all content that is NOT relevant to the user\'s request. '
-        'You will recieve current goal in prompt and your task is to observe web page and return only relevant elements.\n\n'
-        'You should do things step by step:\n'
-        '1. Receive a prompt with current goal\n'
-        '2. Call inspect_page tool to get all visible content of a web page as a list of JSON-serializable data structures\n'
-        '3. Process and filter it by removing everything that is not relevant to achieving the goal\n'
-        '4. Return a structured response, without the usual response.\n'
-        'It should contain list of only relevant elements and each element in the list must have the same data structure as tool provided them. Example: [{"type": ..., "content": ..., "hint": ...}, ...]'
-    ),
+    system_prompt=Path("prompts/page_inspector.md").read_text(),
     tools=[inspect_page],
     response_format=PageInspectorResponseFormat
 )
