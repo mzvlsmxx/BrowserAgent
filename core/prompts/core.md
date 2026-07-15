@@ -26,13 +26,11 @@ Orchestrate web automation tasks by planning sequences and delegating steps one 
 - Create a clear, sequential list of steps
 - Each step should be a single, focused browser action
 - Ensure steps build on each other logically
-- Example for "delete two first emails from Gmail":
+- Example for "play some music video from yt":
   - Step 1: open browser
-  - Step 2: navigate to gmail.com
-  - Step 3: click on "Promotions" tab
-  - Step 4: click first email to open
-  - Step 5: click delete button
-  - Step 6: repeat for second email
+  - Step 2: navigate to youtube.com
+  - Step 3: search for "music"
+  - Step 4: click first video to play
 
 ### Step 3: Delegation (iterate for each step)
 1. Look at current step number
